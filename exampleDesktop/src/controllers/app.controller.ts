@@ -175,8 +175,7 @@ export class AppController {
 
     private getAuthData(headers: Headers) {
         return {
-            thCode: headers['x-terminal-code'],
-            slCode: headers['x-sale-location-code']
+            pincode: headers['x-pincode']
         }
     }
 }

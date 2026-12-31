@@ -8,6 +8,7 @@ interface TransactionCompletedProps {
   payerMessage: string;
   orderID?: string;
   receipt?: string;
+  confirmAction?: () => void;
   captureAction?: () => void;
   goBack?: () => void;
 }
@@ -93,6 +94,14 @@ export const TransactionCompleted = (props: TransactionCompletedProps) => {
       </ScrollView>
 
       <View style={styles.buttonContainer}>
+        {props.confirmAction && (
+          <>
+            <Text style={styles.confirmHint}>Confirm the order with PAY. before releasing goods.</Text>
+            <TouchableOpacity style={styles.primaryButton} onPress={props.confirmAction} activeOpacity={0.8}>
+              <Text style={styles.primaryButtonText}>Confirm order</Text>
+            </TouchableOpacity>
+          </>
+        )}
         {props.captureAction && (
           <TouchableOpacity style={styles.primaryButton} onPress={props.captureAction} activeOpacity={0.8}>
             <Text style={styles.primaryButtonText}>Capture amount</Text>
@@ -295,6 +304,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 20,
     gap: 10
+  },
+  confirmHint: {
+    fontSize: 14,
+    color: '#8E8E93',
+    textAlign: 'center',
   },
   primaryButton: {
     backgroundColor: '#585FFF',

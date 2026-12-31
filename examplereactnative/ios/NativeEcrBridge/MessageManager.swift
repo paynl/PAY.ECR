@@ -16,7 +16,7 @@ class MessageManager: NSObject {
 
     override init() {
         jsonEncoder = JSONEncoder()
-        jsonEncoder.outputFormatting = .sortedKeys
+        jsonEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
 
         super.init()
     }
@@ -89,19 +89,20 @@ class MessageManager: NSObject {
             var message = message
             if let pincode {
                 let jsonEncoded = try jsonEncoder.encode(message)
-                logger.info("JsonEncoded: \(String(data: jsonEncoded, encoding: .utf8) ?? "EMPTY"), pincode: \(pincode)")
                 let key = SymmetricKey(data: pincode.data(using: .utf8)!)
-                let hash = HMAC<SHA256>.authenticationCode(for: jsonEncoded, using: key)
+                let hash = HMAC<SHA256>.authenticationCode(for: escapeForHash(jsonEncoded), using: key)
 
                 message.hash = Data(hash).map { String(format: "%02hhx", $0) }.joined()
             }
 
             var data = try jsonEncoder.encode(message)
+            message.hash = nil
+            let loggableData = try jsonEncoder.encode(message)
 
             // append new line (LF) for message submission
             data.append(0x0A)
 
-            logger.info("Sending message: \(String(data: data, encoding: .utf8) ?? "empty")")
+            logger.info("Sending message: \(String(data: loggableData, encoding: .utf8) ?? "empty")")
             data.withUnsafeBytes { buffer in
                 guard let pointer = buffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
                     self.logger.error("Pointer is empty...")
@@ -112,6 +113,23 @@ class MessageManager: NSObject {
         } catch {
             logger.error("Failed to encode message: \(error)")
         }
+    }
+
+    // The terminal escapes these characters before it computes the hash
+    private func escapeForHash(_ json: Data) -> Data {
+        var text = String(decoding: json, as: UTF8.self)
+        for (character, escaped) in [
+            "<": "\\u003c",
+            ">": "\\u003e",
+            "&": "\\u0026",
+            "=": "\\u003d",
+            "'": "\\u0027",
+            "\u{2028}": "\\u2028",
+            "\u{2029}": "\\u2029",
+        ] {
+            text = text.replacingOccurrences(of: character, with: escaped)
+        }
+        return Data(text.utf8)
     }
 
     private func receive() {

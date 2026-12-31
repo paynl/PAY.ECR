@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { EventSubscription } from 'react-native/Libraries/vendor/emitter/EventEmitter';
+import type { EventSubscription } from 'react-native';
 import NativeEcrBridge, {
   PayNLTransactionType,
   PosMessage,
@@ -97,6 +97,11 @@ export const TransactionStatus = (props: Props) => {
     navigation.navigate('Capture', { orderId, amount: props.route.params.totalAmount/100, terminal: props.route.params.terminal });
   };
 
+  const confirmOrderAction = () => {
+    const { transactionType, totalAmount } = props.route.params;
+    navigation.navigate('ConfirmOrder', { orderId, transactionType, totalAmount });
+  };
+
   const resetBack = () => {
     replySubscription.current?.remove();
     replySubscription.current = undefined;
@@ -142,6 +147,7 @@ export const TransactionStatus = (props: Props) => {
           goBack={resetBack}
           receipt={receipt}
           captureAction={props.route.params.transactionType === 'AUTH' ? startCaptureAction : undefined}
+          confirmAction={approved && orderId && props.route.params.transactionType !== 'REFUND' ? confirmOrderAction : undefined}
           orderID={orderId}
         />
       );

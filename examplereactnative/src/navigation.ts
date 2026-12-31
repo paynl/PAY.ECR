@@ -4,6 +4,7 @@ import { createStaticNavigation } from '@react-navigation/native';
 import { EcrPage } from './pages/EcrPage';
 import { TransactionStatus } from './pages/TransactionStatus';
 import { CaptureScreen } from './pages/Capture';
+import { ConfirmOrderScreen } from './pages/ConfirmOrder';
 
 const RootStack = createNativeStackNavigator({
   screens: {
@@ -21,6 +22,12 @@ const RootStack = createNativeStackNavigator({
     },
     TransactionStatus: {
       screen: TransactionStatus,
+      options: {
+        headerShown: false,
+      },
+    },
+    ConfirmOrder: {
+      screen: ConfirmOrderScreen,
       options: {
         headerShown: false,
       },
