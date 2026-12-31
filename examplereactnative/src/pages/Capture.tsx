@@ -10,6 +10,8 @@ import { useLogs } from '../context/LoggingContext';
 import PrettyJson from '../components/PrettyJson';
 import Slider from '@react-native-community/slider';
 
+const ORDER_ID_PATTERN = /^\d+X[0-9a-f]+$/;
+
 type Props = StaticScreenProps<{
   terminal: PosTerminal;
   orderId: string;
@@ -43,7 +45,8 @@ export const CaptureScreen = ({ route }: Props) => {
     try {
       const creds = value.trim();
       setCredentials(creds);
-      setCredentialsMasked(creds.substring(0, 21) + '*****' + creds.substring(creds.length - 10));
+      const atCode = creds.match(/^AT-\d{4}-\d{4}(?=:)/)?.[0] ?? '';
+      setCredentialsMasked(`${atCode}:*****`);
       setError(null);
       setShowScanner(false);
     } catch (e: any) {
@@ -53,21 +56,24 @@ export const CaptureScreen = ({ route }: Props) => {
     }
   }, []);
 
+  // Example only: in production, run the capture on your backend and keep API credentials out of the app.
   const handleCapture = async () => {
     if (!credentials) {
+      return;
+    }
+    if (!ORDER_ID_PATTERN.test(orderId)) {
+      setError('Invalid order ID');
       return;
     }
 
     setLoading(true);
 
     const buff = new Buffer(credentials, 'utf8');
-    console.log(`Basic ${buff.toString('base64')}`);
-    console.log(JSON.stringify({ amount: parseFloat(amount) * 100 }));
 
-    const response = await fetch(`https://rest.pay.nl/v2/transactions/${orderId}/capture`, {
+    const response = await fetch(`https://rest.pay.nl/v2/transactions/${encodeURIComponent(orderId)}/capture`, {
       method: 'PATCH',
       headers: { Authorization: `Basic ${buff.toString('base64')}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ amount: parseFloat(amount) * 100 }),
+      body: JSON.stringify({ amount: Math.round(parseFloat(amount) * 100) }),
     });
     const responseBody = await response.text();
     console.log(responseBody);
