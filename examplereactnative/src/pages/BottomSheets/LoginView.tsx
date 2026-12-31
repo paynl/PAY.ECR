@@ -4,7 +4,7 @@ import { BottomSheetBackdrop, BottomSheetModal, BottomSheetView } from '@gorhom/
 import * as Keychain from 'react-native-keychain';
 import NativeEcrBridge, { PosMessage, PosReply } from '../../../specs/NativeEcrBridge';
 import { useLogs } from '../../context/LoggingContext';
-import type { EventSubscription } from 'react-native/Libraries/vendor/emitter/EventEmitter';
+import type { EventSubscription } from 'react-native';
 import { BottomSheetDefaultBackdropProps } from '@gorhom/bottom-sheet/src/components/bottomSheetBackdrop/types';
 
 const PIN_SERVICE = 'pin-storage';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { EventSubscription } from 'react-native/Libraries/vendor/emitter/EventEmitter';
+import type { EventSubscription } from 'react-native';
 import NativeEcrBridge, {
   PayNLTransactionType,
   PosMessage,

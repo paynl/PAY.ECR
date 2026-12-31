@@ -8,7 +8,7 @@ import { Product, ProductCard } from '../components/ProductCard';
 import { PayButton } from '../components/Button';
 import ChevronLeft from '../components/icons/ChevronLeft';
 import InfoIcon from '../components/icons/Info';
-import type { EventSubscription } from 'react-native/Libraries/vendor/emitter/EventEmitter';
+import type { EventSubscription } from 'react-native';
 import { SegmentControl } from '../components/SegmentControl';
 import { PayInput } from '../components/Input';
 import { usePayBottomSheet } from '../context/BottomSheetContext';

@@ -44,10 +44,6 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
         RCTLinkingManager.scene(scene, continue: userActivity)
     }
 
-    override func sourceURL(for _: RCTBridge) -> URL? {
-        bundleURL()
-    }
-
     override func bundleURL() -> URL? {
         #if DEBUG
             RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
