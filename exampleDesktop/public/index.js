@@ -8,7 +8,6 @@ function main() {
     writeLog('INFO', 'Welcome to the PAY.POS local ECR example-desktop');
     writeLog('INFO', 'This project shows you how to integrate the local ECR. Start by discovering your terminal locally');
 
-    // getSaleLocations();
     fetch('/init').then(() => {
         const eventSource = new EventSource('/sse');
         eventSource.onmessage = ({data}) => {
@@ -31,7 +30,9 @@ function main() {
 
             if (json.type === 'DISCOVER_RESULT' && foundTerminals.findIndex(x => x.ipAddress === json.ipAddress) === -1) {
                 foundTerminals.push(json);
-                document.getElementById('terminal-list').innerHTML += `<option value="${json.ipAddress}:${json.code}:${json.name}">${json.name} (${json.code})</option>`;
+                const label = `${json.name} (${json.code})`;
+                const value = `${json.ipAddress}:${json.code}:${json.name}`;
+                document.getElementById('terminal-list').add(new Option(label, value));
                 checkForm();
                 return;
             }
@@ -54,17 +55,6 @@ function main() {
             setTimeout(() => discoverTerminals(), 1000)
         }
     });
-}
-
-function getSaleLocations() {
-    fetch('/saleLocations')
-        .then((x) => x.json())
-        .then((data) => {
-            const select = document.getElementById('sale-location-list');
-            for (const item of data.services) {
-                select.innerHTML += `<option value="${item.id}">${item.name} (${item.id})</option>`;
-            }
-        })
 }
 
 function discoverTerminals() {
@@ -172,7 +162,10 @@ function startOrder() {
 }
 
 function writeLog(level, message) {
-    document.getElementById("logs").innerHTML += `[${new Date().toLocaleString()} ${level}] <span style="color: ${getColor(level)}">${message}</span>\n`;
+    const text = document.createElement('span');
+    text.style.color = getColor(level);
+    text.textContent = message;
+    document.getElementById('logs').append(`[${new Date().toLocaleString()} ${level}] `, text, '\n');
 }
 
 function getColor(level) {
@@ -247,11 +240,18 @@ function addProduct(onlyClose) {
     const jsonForm = FormDataJson.toJson('#product-form');
     products.push(jsonForm);
 
-    const html = `<label class="checkbox">
-                        <input type="checkbox" name="transaction[order][products][]" value="${encodeURI(JSON.stringify(jsonForm))}">
-                        <span>${jsonForm.quantity}x ${jsonForm.description} (${jsonForm.price?.value ?? 1})</span>
-                    </label>`;
-    document.getElementById('product-list').innerHTML += html;
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'transaction[order][products][]';
+    checkbox.value = encodeURI(JSON.stringify(jsonForm));
+
+    const text = document.createElement('span');
+    text.textContent = `${jsonForm.quantity}x ${jsonForm.description} (${jsonForm.price?.value ?? 1})`;
+
+    const label = document.createElement('label');
+    label.className = 'checkbox';
+    label.append(checkbox, text);
+    document.getElementById('product-list').append(label);
     document.getElementById('product-create-overlay').classList.remove('active')
     document.getElementById('product-create-modal').close();
 }
