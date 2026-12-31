@@ -214,15 +214,23 @@ When `event` is `COMPLETED`, check `approved` (boolean) to determine whether the
 
 ### Confirming the order
 
-After `COMPLETED` with `approved: true`, the ECR **must** confirm the order through the PAY. API before releasing goods. The local message alone is not proof of payment.
+After `COMPLETED` with `approved: true`, the ECR **must** confirm the order with PAY. before releasing goods. The local message alone is not proof of payment. Use either of these options, both are fine:
+
+**Option 1: request the status from the GMS API.**
 
 ```
-GET https://connect.pay.nl/v1/orders/<orderId>/status
+GET https://rest.pay.nl/v2/transactions/<orderId>/status
 Authorization: Basic base64(<AT-code>:<API token>)
 ```
 
-Only release the goods if `status.code` is `100` (paid), or `95` (authorised) for an `AUTH` transaction, and `amount.value` is at least the amount you requested. In all other cases, or if the request fails, do not release the goods.
-Do this from your backend, so the API token is not stored in the ECR. See [Order:Status](https://developer.pay.nl/reference/api_get_status-1) for the full response.
+The transaction is not available immediately: PAY. needs a moment to sync the data. Wait a few seconds after `COMPLETED` before the first request, and retry a few times if the transaction is not found or not final yet. See [Transaction:Status](https://developer.pay.nl/reference/get_transactions-transactionid-status) for the full response.
+
+Do not use the Order API (`connect.pay.nl`), it does not contain ECR payments.
+
+**Option 2: wait for the exchange.** PAY. calls the exchange URL of your sales location when the status changes. For PAY.POS payments the `action` is `new_ppt`. Match it on `orderId`, and [verify the signature](https://developer.pay.nl/docs/signing-2) before you trust the content. See [Pay.POS exchange](https://developer.pay.nl/docs/exchange-paypos) for the payload. If you still receive the legacy payload, which has no status, use option 1 to get the status.
+
+In both cases, only release the goods if `status.code` is `100` (paid), or `95` (authorised) for an `AUTH` transaction, and `amount.value` (in cents) is at least the amount you requested. If you cannot confirm the order, do not release the goods.
+Do this from your backend, so the API token is not stored in the ECR.
 
 ---
 
@@ -358,7 +366,7 @@ After `ORDER_START`, the terminal begins emitting `TRANSACTION_EVENT` messages e
 5. Send TRANSACTION_START
 6. Receive TRANSACTION_EVENT stream
 7. When event is COMPLETED/CANCELLED/FAILED/QUEUED → transaction is done
-8. If approved, confirm the order through the PAY. API before releasing goods
+8. If approved, confirm the order (GMS API or exchange) before releasing goods
 9. Store orderId and present/print ticket
 ```
 
@@ -372,7 +380,7 @@ After `ORDER_START`, the terminal begins emitting `TRANSACTION_EVENT` messages e
 5. (Optional) Send ORDER_UPDATE as cart changes
 6. When customer is ready to pay → send ORDER_START
 7. Receive TRANSACTION_EVENT stream until terminal is done
-8. If approved, confirm the order through the PAY. API before releasing goods
+8. If approved, confirm the order (GMS API or exchange) before releasing goods
 9. Send ORDER_STOP to reset the terminal for the next order
 ```
 
@@ -384,7 +392,7 @@ After `ORDER_START`, the terminal begins emitting `TRANSACTION_EVENT` messages e
 - **The TCP connection must stay open** during a transaction to receive `TRANSACTION_EVENT` pushes.
 - **A transaction is only finished** when you receive `COMPLETED`, `CANCELLED`, `FAILED`, `QUEUED`, or `PIN_INPUT_ERROR`.
 - **`approved` can be `false` on `COMPLETED`** — completed means the flow finished, not that payment succeeded. Always check `approved`.
-- **Confirm the order through the PAY. API** — never release goods based on the local `COMPLETED` event alone.
+- **Confirm the order through the GMS API or the exchange** — never release goods based on the local `COMPLETED` event alone.
 - **Sign every message** — authentication is mandatory. An `ERROR` with a reason starting with `Unauthorized -` means the `hash` is missing or incorrect.
 - **The ticket is Base64-UTF-8 encoded** — decode before rendering. You are required to let the customer print or email it.
 - **Terminal history is capped at 20 entries** — use `HISTORY_LIST` for summaries and `HISTORY_GET` for full details.

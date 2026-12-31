@@ -9,6 +9,8 @@ import type { PayNLTransactionType } from '../../specs/NativeEcrBridge';
 
 const STATUS_PAID = 100;
 const STATUS_AUTHORIZED = 95;
+const SYNC_DELAY_MS = 2000;
+const MAX_ATTEMPTS = 5;
 
 type Props = StaticScreenProps<{
   orderId: string;
@@ -33,23 +35,35 @@ export const ConfirmOrderScreen = ({ route }: Props) => {
 
     setLoading(true);
     setResult(null);
+
+    let latest = { confirmed: false, message: '' };
+    for (let attempt = 0; attempt < MAX_ATTEMPTS && !latest.confirmed; attempt++) {
+      // PAY. needs a moment to sync the transaction to the GMS API
+      await new Promise<void>(resolve => setTimeout(resolve, SYNC_DELAY_MS));
+      latest = await requestStatus(credentials);
+    }
+
+    setResult(latest);
+    setLoading(false);
+  };
+
+  const requestStatus = async (apiCredentials: string) => {
     try {
-      const response = await fetch(`https://connect.pay.nl/v1/orders/${encodeURIComponent(orderId)}/status`, {
-        headers: { Authorization: `Basic ${Buffer.from(credentials, 'utf8').toString('base64')}`, Accept: 'application/json' },
+      const response = await fetch(`https://rest.pay.nl/v2/transactions/${encodeURIComponent(orderId)}/status`, {
+        headers: { Authorization: `Basic ${Buffer.from(apiCredentials, 'utf8').toString('base64')}`, Accept: 'application/json' },
       });
       if (!response.ok) {
-        setResult({ confirmed: false, message: `Could not check the order (HTTP ${response.status})` });
-        return;
+        return { confirmed: false, message: `Could not check the order (HTTP ${response.status})` };
       }
 
-      const order = await response.json();
+      const { status, amount } = await response.json();
       const expectedStatus = transactionType === 'AUTH' ? STATUS_AUTHORIZED : STATUS_PAID;
-      const confirmed = order.status.code === expectedStatus && order.amount.value >= Math.round(totalAmount);
-      setResult({ confirmed, message: `Status ${order.status.code} (${order.status.action}), amount €${(order.amount.value / 100).toFixed(2)}` });
+      return {
+        confirmed: status.code === expectedStatus && amount.value >= Math.round(totalAmount),
+        message: `Status ${status.code} (${status.action}), amount €${(amount.value / 100).toFixed(2)}`,
+      };
     } catch {
-      setResult({ confirmed: false, message: 'Could not check the order' });
-    } finally {
-      setLoading(false);
+      return { confirmed: false, message: 'Could not check the order' };
     }
   };
 

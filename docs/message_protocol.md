@@ -100,15 +100,23 @@ During a transaction, you will receive these events
 
 #### Confirming the order
 
-After `COMPLETED` with `approved: true`, the ECR **must** confirm the order through the PAY. API before releasing goods. The local message alone is not proof of payment.
+After `COMPLETED` with `approved: true`, the ECR **must** confirm the order with PAY. before releasing goods. The local message alone is not proof of payment. Use either of these options, both are fine:
+
+**Option 1: request the status from the GMS API.**
 
 ```
-GET https://connect.pay.nl/v1/orders/<orderId>/status
+GET https://rest.pay.nl/v2/transactions/<orderId>/status
 Authorization: Basic base64(<AT-code>:<API token>)
 ```
 
-Only release the goods if `status.code` is `100` (paid), or `95` (authorised) for an `AUTH` transaction, and `amount.value` is at least the amount you requested. In all other cases, or if the request fails, do not release the goods.
-Do this from your backend, so the API token is not stored in the ECR. See [Order:Status](https://developer.pay.nl/reference/api_get_status-1) for the full response.
+The transaction is not available immediately: PAY. needs a moment to sync the data. Wait a few seconds after `COMPLETED` before the first request, and retry a few times if the transaction is not found or not final yet. See [Transaction:Status](https://developer.pay.nl/reference/get_transactions-transactionid-status) for the full response.
+
+Do not use the Order API (`connect.pay.nl`), it does not contain ECR payments.
+
+**Option 2: wait for the exchange.** PAY. calls the exchange URL of your sales location when the status changes. For PAY.POS payments the `action` is `new_ppt`. Match it on `orderId`, and [verify the signature](https://developer.pay.nl/docs/signing-2) before you trust the content. See [Pay.POS exchange](https://developer.pay.nl/docs/exchange-paypos) for the payload. If you still receive the legacy payload, which has no status, use option 1 to get the status.
+
+In both cases, only release the goods if `status.code` is `100` (paid), or `95` (authorised) for an `AUTH` transaction, and `amount.value` (in cents) is at least the amount you requested. If you cannot confirm the order, do not release the goods.
+Do this from your backend, so the API token is not stored in the ECR.
 
 #### HISTORY_LIST
 
