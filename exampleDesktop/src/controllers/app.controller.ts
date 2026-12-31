@@ -51,16 +51,6 @@ export class AppController {
         return observable;
     }
 
-    @Get('saleLocations')
-    async getSaleLocations() {
-        const locations =  await this.appService.getSaleLocations();
-        if (!locations) {
-            throw new HttpException('Forbidden', HttpStatus.FORBIDDEN);
-        }
-
-        return locations;
-    }
-
     @Get('discover')
     discoverTerminals(@Session() session: FastifySession<PayNlSession>) {
         const sessionId = session.get('id');

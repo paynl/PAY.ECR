@@ -37,6 +37,7 @@ export class AppService {
 
     let foundDevicesCount = 0;
     const socket = dgram.createSocket('udp4');
+    socket.on('error', (e) => console.error('Terminal discovery failed', e.message));
     socket.on('message', (buffer, info) => {
       foundDevicesCount++;
 
@@ -64,22 +65,6 @@ export class AppService {
     });
   }
 
-  public async getSaleLocations() {
-    const headers = new Headers({
-      'Content-Type': 'application/json',
-      'authorization': `Basic ${Buffer.from(process.env.AT + ':' + process.env.AT_SECRET, 'utf8').toString('base64')}`,
-    });
-
-    try {
-      const response = await fetch('https://rest.pay.nl/v2/services', {headers})
-      return await response.json();
-    } catch (e) {
-      console.error('Failed to fetch sale locations')
-      console.error(e)
-      return null;
-    }
-  }
-
   public connectToTerminal(sessionId: string, ipAddress: string) {
     const stream = this.observables[sessionId];
     if (!stream) {
@@ -94,17 +79,23 @@ export class AppService {
     }
 
     const client = new net.Socket();
-    client.connect(TCP_PORT, ipAddress, () => {
-      client.on('data', (buffer) => {
+    client.on('error', (e) => console.error('Terminal connection failed', e.message));
+
+    client.on('data', (buffer) => {
+      try {
         const json = JSON.parse(buffer.toString());
         console.log(json)
         stream.next({ data: json });
-      });
+      } catch {
+        console.warn('Invalid message received from terminal');
+      }
+    });
 
-      client.on('close', () => {
-        stream.next({ data: JSON.stringify({disconnected: true }) });
-      })
+    client.on('close', () => {
+      stream.next({ data: JSON.stringify({disconnected: true }) });
+    });
 
+    client.connect(TCP_PORT, ipAddress, () => {
       this.activeConnection[sessionId] = client;
     });
   }
