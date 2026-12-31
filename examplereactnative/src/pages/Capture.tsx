@@ -1,6 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Camera, CameraType } from 'react-native-camera-kit';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import  { CommonActions, StaticScreenProps, useNavigation } from '@react-navigation/native';
 import { Buffer } from 'buffer';
@@ -8,6 +7,7 @@ import ChevronLeft from '../components/icons/ChevronLeft';
 import NativeEcrBridge, { PosMessage, PosTerminal } from '../../specs/NativeEcrBridge';
 import { useLogs } from '../context/LoggingContext';
 import PrettyJson from '../components/PrettyJson';
+import { CredentialsScanner } from '../components/CredentialsScanner';
 import Slider from '@react-native-community/slider';
 
 const ORDER_ID_PATTERN = /^\d+X[0-9a-f]+$/;
@@ -29,31 +29,13 @@ export const CaptureScreen = ({ route }: Props) => {
   const [amount, setAmount] = useState<string>(String(routeAmount)); // readonly prop
 
   const [credentials, setCredentials] = useState<string | null>(null);
-  const [credentialsMasked, setCredentialsMasked] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showScanner, setShowScanner] = useState(true);
-  const lock = useRef(false);
 
-  const handleQrRead = useCallback((event: any) => {
-    if (lock.current) return;
-    const value: string | undefined = event?.nativeEvent?.codeStringValue ?? event?.codeStringValue;
-    if (!value) return;
-
-    lock.current = true;
-    try {
-      const creds = value.trim();
-      setCredentials(creds);
-      const atCode = creds.match(/^AT-\d{4}-\d{4}(?=:)/)?.[0] ?? '';
-      setCredentialsMasked(`${atCode}:*****`);
-      setError(null);
-      setShowScanner(false);
-    } catch (e: any) {
-      Alert.alert('Invalid QR', e?.message ?? 'Could not parse credentials');
-    } finally {
-      setTimeout(() => (lock.current = false), 1000);
-    }
+  const handleScan = useCallback((creds: string) => {
+    setCredentials(creds);
+    setError(null);
   }, []);
 
   // Example only: in production, run the capture on your backend and keep API credentials out of the app.
@@ -115,32 +97,7 @@ export const CaptureScreen = ({ route }: Props) => {
             <Text style={styles.title}>Capture Transaction</Text>
           </TouchableOpacity>
 
-          {/* Credentials */}
-          <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.sectionTitle}>API Credentials</Text>
-              <TouchableOpacity onPress={() => setShowScanner(s => !s)}>
-                <Text style={styles.linkText}>{showScanner ? 'Hide scanner' : credentials ? 'Rescan QR' : 'Scan QR'}</Text>
-              </TouchableOpacity>
-            </View>
-
-            {showScanner && (
-              <View style={styles.scannerWrap}>
-                <Camera
-                  style={styles.camera}
-                  cameraType={CameraType.Back}
-                  scanBarcode
-                  onReadCode={handleQrRead}
-                  showFrame
-                  laserColor="#1f6feb"
-                  frameColor="#1f6feb"
-                />
-                <Text style={styles.scannerHint}>Point at a QR containing your ApiToken</Text>
-              </View>
-            )}
-
-            {credentials ? <Text style={styles.bold}>{credentialsMasked}</Text> : <Text style={styles.muted}>No credentials loaded yet.</Text>}
-          </View>
+          <CredentialsScanner onScan={handleScan} />
 
           {/* Transaction (read-only) */}
           <View style={styles.card}>
@@ -221,27 +178,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
-  rowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-
-  scannerWrap: { marginVertical: 8 },
-  camera: {
-    width: '100%',
-    height: 220,
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  scannerHint: {
-    color: '#57606a',
-    fontSize: 12,
-    marginTop: 6,
-    textAlign: 'center',
-  },
-
   credsBox: {
     backgroundColor: '#f6f8fa',
     padding: 10,
@@ -251,8 +187,6 @@ const styles = StyleSheet.create({
     borderColor: '#d0d7de',
   },
   credsText: { color: '#1f2328', fontSize: 13, marginVertical: 2 },
-  bold: { fontWeight: '700', color: '#0d1117' },
-  muted: { color: '#57606a', fontSize: 13 },
 
   label: {
     color: '#1f2328',
@@ -306,5 +240,4 @@ const styles = StyleSheet.create({
   },
 
   linkButton: { alignItems: 'center', padding: 12 },
-  linkText: { color: '#0969da', fontSize: 14, fontWeight: '600' },
 });

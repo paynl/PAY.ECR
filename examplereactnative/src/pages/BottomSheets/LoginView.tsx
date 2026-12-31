@@ -1,19 +1,13 @@
 import React, { useState, useRef, useEffect, useCallback, RefObject } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar } from 'react-native';
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetView } from '@gorhom/bottom-sheet';
-import { MMKV } from 'react-native-mmkv';
+import * as Keychain from 'react-native-keychain';
 import NativeEcrBridge, { PosMessage, PosReply } from '../../../specs/NativeEcrBridge';
 import { useLogs } from '../../context/LoggingContext';
 import type { EventSubscription } from 'react-native/Libraries/vendor/emitter/EventEmitter';
 import { BottomSheetDefaultBackdropProps } from '@gorhom/bottom-sheet/src/components/bottomSheetBackdrop/types';
 
-const pinStorage = new MMKV({
-  id: 'pin-storage',
-  encryptionKey: 'my-strong-secret-key',
-});
-
-const REMEMBER_KEY = 'rememberPin';
-const PIN_KEY = 'savedPinCode';
+const PIN_SERVICE = 'pin-storage';
 
 type Props = {
   bottomSheet: RefObject<BottomSheetModal | null>
@@ -34,15 +28,7 @@ export const LoginView = (props: Props) => {
   const replySubscription = useRef<EventSubscription | null>(null);
 
   useEffect(() => {
-    const storedRemember = pinStorage.getBoolean(REMEMBER_KEY);
-    const storedPin = pinStorage.getString(PIN_KEY);
-
-    if (storedRemember && storedPin && storedPin.length === 12) {
-      setRememberPin(true);
-      const digits = storedPin.split('');
-      setCode(digits);
-      setTimeout(() => inputRefs.current[11]?.focus(), 100);
-    }
+    restorePin();
 
     replySubscription.current = NativeEcrBridge.onReply(handleReply);
 
@@ -50,6 +36,19 @@ export const LoginView = (props: Props) => {
       replySubscription.current?.remove();
     };
   }, []);
+
+  const restorePin = async () => {
+    try {
+      const stored = await Keychain.getGenericPassword({ service: PIN_SERVICE });
+      if (stored && stored.password.length === 12) {
+        setRememberPin(true);
+        setCode(stored.password.split(''));
+        setTimeout(() => inputRefs.current[11]?.focus(), 100);
+      }
+    } catch {
+      appendLog('Could not read the saved security code');
+    }
+  };
 
   const handleReply = useCallback((response: PosReply) => {
     appendLog('Received reply: ' + JSON.stringify(response));
@@ -114,13 +113,15 @@ export const LoginView = (props: Props) => {
   const isCodeComplete = code.every(digit => digit !== '');
   const fullCode = code.join('');
 
-  const persistPin = (pin: string, remember: boolean) => {
-    if (remember) {
-      pinStorage.set(REMEMBER_KEY, true);
-      pinStorage.set(PIN_KEY, pin);
-    } else {
-      pinStorage.delete(REMEMBER_KEY);
-      pinStorage.delete(PIN_KEY);
+  const persistPin = async (pin: string, remember: boolean) => {
+    try {
+      if (remember) {
+        await Keychain.setGenericPassword('pin', pin, { service: PIN_SERVICE, accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+      } else {
+        await Keychain.resetGenericPassword({ service: PIN_SERVICE });
+      }
+    } catch {
+      appendLog('Could not save the security code');
     }
   };
 
@@ -163,7 +164,7 @@ export const LoginView = (props: Props) => {
         <View style={styles.header}>
           <Text style={styles.title}>Enter Security Code</Text>
         </View>
-        <Text style={styles.subtitle}>Please enter the 12-digit security code from your authenticator app</Text>
+        <Text style={styles.subtitle}>Please enter the 12-digit activation code shown on the terminal under Connect, Terminal security</Text>
         <View style={styles.codeContainer}>
           {[0, 1, 2].map(group => (
             <View key={group} style={styles.groupInputs}>

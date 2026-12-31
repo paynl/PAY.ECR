@@ -84,6 +84,40 @@ Once you have the terminal's IP from discovery, open a **TCP connection** to `<t
 
 ---
 
+## Authentication
+
+Authentication is **mandatory** for all messages, including `PING`: every message must contain a valid `hash`. The examples in this document leave it out for readability.
+
+Before you connect an ECR, add an activation code on the terminal: open the settings, go to **Connect** and choose **Add activation code** under **Terminal security**.
+The terminal then shows a 12-digit code (`1234-5678-9012`), also as QR code and barcode. Enter it once in the ECR and store it securely. Never log it.
+
+If the terminal has several activation codes, each of them is accepted. Use one per ECR.
+
+### Calculating the hash
+
+1. Create the message as compact JSON, without `hash` and without `null` values.
+2. In that JSON, replace `<`, `>`, `&`, `=` and `'` with `\u003c`, `\u003e`, `\u0026`, `\u003d` and `\u0027`. Also write the line separators U+2028 and U+2029 as `\u2028` and `\u2029`. Do not escape `/`.
+3. Calculate the HMAC-SHA256 of the result (UTF-8), with the 12 digits of the activation code (without dashes) as key.
+4. Add the outcome to the message as a hexadecimal string in `hash`. Keep the other properties in the same order.
+
+The replacements in step 2 are only needed for the calculation, the message itself may contain the normal characters.
+
+Example with activation code `1234-5678-9012`:
+```json
+{"type":"PING","hash":"4c7ee6c108491b9c7efaecca90f21a07f068d13f63a5e7696049dd604649d481"}
+```
+
+### Unauthorized
+
+If the hash is missing or incorrect, the message is not executed and you receive an [`ERROR`](#error--error-response) with one of these reasons:
+
+| **Reason**                               | **Meaning**                                                             |
+|------------------------------------------|-------------------------------------------------------------------------|
+| `Unauthorized - no hash received`        | The message has no `hash`, ask the user for the activation code         |
+| `Unauthorized - incorrect hash received` | The code is wrong or removed from the terminal, or the hash is incorrect |
+
+---
+
 ## Messages
 
 ### PING / PONG — Health check
@@ -173,8 +207,22 @@ During a transaction, the terminal pushes these events over the open TCP connect
 | `QUEUED`           | Done (offline) | **Yes**           |
 
 When `event` is `COMPLETED`, check `approved` (boolean) to determine whether the payment was accepted or declined. If approved:
-- `orderId` — use this to query the PAY. API for full transaction details.
+- `orderId` — use this to [confirm the order](#confirming-the-order) before releasing goods.
 - `ticket` — a Base64-UTF-8 encoded receipt. You **must** offer the customer the option to print or receive it by email.
+
+---
+
+### Confirming the order
+
+After `COMPLETED` with `approved: true`, the ECR **must** confirm the order through the PAY. API before releasing goods. The local message alone is not proof of payment.
+
+```
+GET https://connect.pay.nl/v1/orders/<orderId>/status
+Authorization: Basic base64(<AT-code>:<API token>)
+```
+
+Only release the goods if `status.code` is `100` (paid), or `95` (authorised) for an `AUTH` transaction, and `amount.value` is at least the amount you requested. In all other cases, or if the request fails, do not release the goods.
+Do this from your backend, so the API token is not stored in the ECR. See [Order:Status](https://developer.pay.nl/reference/api_get_status-1) for the full response.
 
 ---
 
@@ -303,25 +351,29 @@ After `ORDER_START`, the terminal begins emitting `TRANSACTION_EVENT` messages e
 ### Simple payment
 
 ```
-1. Discover terminal via UDP broadcast → get IP
-2. Open TCP connection to <ip>:8888
-3. Send PING → verify PONG status is IDLE
-4. Send TRANSACTION_START
-5. Receive TRANSACTION_EVENT stream
-6. When event is COMPLETED/CANCELLED/FAILED/QUEUED → transaction is done
-7. If approved, store orderId and present/print ticket
+1. Add an activation code on the terminal and enter it in the ECR (once)
+2. Discover terminal via UDP broadcast → get IP
+3. Open TCP connection to <ip>:8888
+4. Send PING → verify PONG status is IDLE
+5. Send TRANSACTION_START
+6. Receive TRANSACTION_EVENT stream
+7. When event is COMPLETED/CANCELLED/FAILED/QUEUED → transaction is done
+8. If approved, confirm the order through the PAY. API before releasing goods
+9. Store orderId and present/print ticket
 ```
 
 ### Customer-facing order flow
 
 ```
-1. Discover terminal → get IP
-2. Open TCP connection to <ip>:8888
-3. Send ORDER_CREATE with order contents
-4. (Optional) Send ORDER_UPDATE as cart changes
-5. When customer is ready to pay → send ORDER_START
-6. Receive TRANSACTION_EVENT stream until terminal is done
-7. Send ORDER_STOP to reset the terminal for the next order
+1. Add an activation code on the terminal and enter it in the ECR (once)
+2. Discover terminal → get IP
+3. Open TCP connection to <ip>:8888
+4. Send ORDER_CREATE with order contents
+5. (Optional) Send ORDER_UPDATE as cart changes
+6. When customer is ready to pay → send ORDER_START
+7. Receive TRANSACTION_EVENT stream until terminal is done
+8. If approved, confirm the order through the PAY. API before releasing goods
+9. Send ORDER_STOP to reset the terminal for the next order
 ```
 
 ---
@@ -332,6 +384,8 @@ After `ORDER_START`, the terminal begins emitting `TRANSACTION_EVENT` messages e
 - **The TCP connection must stay open** during a transaction to receive `TRANSACTION_EVENT` pushes.
 - **A transaction is only finished** when you receive `COMPLETED`, `CANCELLED`, `FAILED`, `QUEUED`, or `PIN_INPUT_ERROR`.
 - **`approved` can be `false` on `COMPLETED`** — completed means the flow finished, not that payment succeeded. Always check `approved`.
+- **Confirm the order through the PAY. API** — never release goods based on the local `COMPLETED` event alone.
+- **Sign every message** — authentication is mandatory. An `ERROR` with a reason starting with `Unauthorized -` means the `hash` is missing or incorrect.
 - **The ticket is Base64-UTF-8 encoded** — decode before rendering. You are required to let the customer print or email it.
 - **Terminal history is capped at 20 entries** — use `HISTORY_LIST` for summaries and `HISTORY_GET` for full details.
 - **Discovery requires app version 1.1.17+** on the PAY.POS Android app.

@@ -18,3 +18,8 @@ $ npm run start
 
 # this will run a nodeJS server on http://localhost:3000
 ```
+
+## Message signing
+
+Authentication is mandatory. Enter the terminal's 12-digit activation code on the Discovery tab before you send messages.
+Every message is then signed, see [Authentication](../docs/message_protocol.md#authentication).

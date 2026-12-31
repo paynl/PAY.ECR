@@ -10,8 +10,7 @@ const DISCOVERY_MESSAGE = 'PAY.POS-WHO.IS';
 const DISCOVERY_TIMEOUT = 3000; // 3 seconds
 
 type AuthData = {
-  thCode: string;
-  slCode: string;
+  pincode?: string;
 }
 
 @Injectable()
@@ -108,11 +107,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'PING' }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -124,11 +118,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'TRANSACTION_START', ...JSON.parse(data) }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -140,11 +129,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'TRANSACTION_STOP' }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -156,11 +140,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'HISTORY_LIST' }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -172,11 +151,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'HISTORY_GET', needle }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -188,11 +162,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'ORDER_CREATE', ...JSON.parse(data) }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -204,11 +173,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'ORDER_UPDATE', ...JSON.parse(data) }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -220,11 +184,6 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'ORDER_START' }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
@@ -236,32 +195,23 @@ export class AppService {
     }
 
     const message = this.generateMessage({ type: 'ORDER_STOP' }, auth);
-    if (!message) {
-      return;
-    }
-
-    console.log(JSON.parse(message.toString()));
     socket.write(message);
   }
 
-  private generateMessage(body: {[key: string]: string}, auth: AuthData): Buffer | undefined {
-    // Deepcopy original message
-    // let message = JSON.parse(JSON.stringify(body));
-    //
-    // // get number from thCode & slCode
-    // console.log(auth)
-    // const key = (auth.thCode + auth.slCode).match(/\d+/g)?.join('');
-    // if (!key) {
-    //   console.error('Failed to construct key');
-    //   return undefined;
-    // }
-    //
-    // message['timestamp'] = Date.now();
-    // message['auth'] = crypto
-    //     .createHmac('sha256', key)
-    //     .update(JSON.stringify(message))
-    //     .digest("base64");
+  private generateMessage(body: {[key: string]: string}, auth: AuthData): Buffer {
+    console.log(body);
 
-    return Buffer.from(JSON.stringify(body) + '\n');
+    if (!auth.pincode) {
+      return Buffer.from(JSON.stringify(body) + '\n');
+    }
+
+    // The terminal drops nulls and escapes these characters before it computes the hash
+    const json = JSON.stringify(body, (_, value) => value ?? undefined).replace(/[<>&='\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    const hash = crypto
+      .createHmac('sha256', auth.pincode)
+      .update(json)
+      .digest('hex');
+
+    return Buffer.from(JSON.stringify({ ...body, hash }) + '\n');
   }
 }
